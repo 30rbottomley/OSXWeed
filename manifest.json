@@ -1,0 +1,8 @@
+{
+  "name": "OS X Weed",
+  "short_name": "OS X Weed",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#2c5a7e",
+  "theme_color": "#3aa64a"
+}
