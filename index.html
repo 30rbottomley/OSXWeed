@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<title>OS X Weed</title>
+<style>
+  :root {
+    --menu-bg: rgba(236, 236, 236, 0.72);
+    --panel-bg: rgba(246, 246, 246, 0.9);
+    --panel-solid: #f6f6f6;
+    --sidebar-bg: rgba(232, 232, 232, 0.9);
+    --line: rgba(0, 0, 0, 0.12);
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --blue: #1a7de8;
+    --green: #3aa64a;
+    --close: #ff5f57;
+    --min: #febc2e;
+    --max: #28c840;
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; color: var(--text);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 13px; }
+
+  body { background: linear-gradient(180deg, #7fb6e6 0%, #bcdcf2 45%, #e9f3f9 70%, #cfe3c7 100%); }
+
+  .wallpaper { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .wallpaper svg { width: 100%; height: 100%; display: block; }
+
+  /* Menu bar */
+  .menubar {
+    position: fixed; top: 0; left: 0; right: 0; height: 24px; z-index: 5;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; background: var(--menu-bg);
+    backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border-bottom: 1px solid var(--line); font-size: 13px;
+  }
+  .menubar .left, .menubar .right { display: flex; align-items: center; gap: 14px; }
+  .menubar strong { font-weight: 700; }
+  .menubar .item { padding: 2px 6px; border-radius: 4px; cursor: default; }
+  .menubar .item:hover { background: var(--blue); color: #fff; }
+  .menubar .apple { display: flex; align-items: center; padding: 3px 7px; border-radius: 4px; cursor: default; }
+  .menubar .apple svg { width: 12px; height: 15px; fill: var(--text); }
+  .menubar .apple:hover, .menubar .apple.active { background: var(--blue); }
+  .menubar .apple:hover svg { fill: #fff; }
+  .clock { font-variant-numeric: tabular-nums; }
+
+  /* Window chrome */
+  .window {
+    position: absolute; z-index: 10;
+    background: var(--panel-bg);
+    backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);
+    border: 1px solid rgba(0,0,0,0.18); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 22px 50px rgba(0,0,0,0.28), 0 0 0 0.5px rgba(0,0,0,0.25);
+    transition: transform .3s ease, opacity .3s ease;
+  }
+  .window.genie { transform: scale(.15) translateY(60vh); opacity: 0; }
+  .window.max { border-radius: 0; border: none; box-shadow: none; }
+  .window.dragging { transition: none; }
+
+  .titlebar {
+    height: 30px; display: flex; align-items: center; padding: 0 10px;
+    background: linear-gradient(#f0f0f0, #dcdcdc); border-bottom: 1px solid #b9b9b9;
+    position: relative; user-select: none; cursor: default;
+  }
+  .lights { display: flex; gap: 7px; position: relative; z-index: 1; }
+  .light {
+    width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid rgba(0,0,0,0.2);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font: 700 9px/1 Arial, sans-serif; color: transparent;
+  }
+  .lights:hover .light { color: rgba(0,0,0,0.6); }
+  .light.close { background: var(--close); }
+  .light.min   { background: var(--min); }
+  .light.max   { background: var(--max); }
+  .titlebar .title {
+    position: absolute; left: 0; right: 0; text-align: center;
+    font-size: 13px; font-weight: 600; color: #444; pointer-events: none;
+  }
+
+  /* About window */
+  #about { width: 360px; text-align: center; }
+  #about .body { padding: 26px 24px 22px; }
+  .logo {
+    width: 96px; height: 96px; margin: 0 auto; border-radius: 22px;
+    background: linear-gradient(180deg, #8fd87a 0%, #3aa64a 60%, #2a7d37 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 6px 14px rgba(0,0,0,0.2);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: transform .25s ease;
+  }
+  .logo:hover { transform: rotate(-4deg) scale(1.03); }
+  .logo svg { width: 46px; height: 58px; fill: #fff; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25)); }
+  #about h1 { margin-top: 16px; font-size: 26px; font-weight: 300; letter-spacing: -0.2px; }
+  #about h1 b { font-weight: 500; }
+  .version { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .tagline { margin-top: 14px; color: #555; font-size: 12.5px; line-height: 1.5; }
+  .rule { height: 1px; background: var(--line); margin: 18px 0 14px; }
+  .btnrow { display: flex; gap: 8px; justify-content: center; }
+  button.btn {
+    font: inherit; font-size: 13px; color: var(--text); cursor: pointer;
+    padding: 4px 14px; border-radius: 5px;
+    background: linear-gradient(#ffffff, #f0f0f0);
+    border: 1px solid #b5b5b5; box-shadow: 0 1px 0 rgba(255,255,255,0.8) inset, 0 1px 1px rgba(0,0,0,0.05);
+  }
+  button.btn:hover { background: linear-gradient(#ffffff, #e8e8e8); }
+  button.btn:active { background: linear-gradient(#dcdcdc, #ececec); }
+  button.btn.primary { color: #fff; border-color: #1466c9; background: linear-gradient(#5aa9f7, #1a7de8); }
+  button.btn.primary:hover { background: linear-gradient(#66b1f8, #2a86ee); }
+  #status { margin-top: 12px; min-height: 18px; color: var(--green); font-size: 12px; }
+
+  /* Shared split layout */
+  .split { display: flex; height: calc(100% - 30px); }
+  .pathbar { font-size: 11.5px; color: var(--muted); margin-top: 10px; min-height: 16px; }
+
+  /* Finder window */
+  #finder { width: 560px; height: 330px; }
+  .sidebar {
+    width: 150px; background: var(--sidebar-bg); border-right: 1px solid var(--line);
+    padding: 10px 8px; font-size: 12.5px; overflow-y: auto;
+  }
+  .sidebar h4 { font-size: 11px; color: var(--muted); font-weight: 600; margin: 10px 6px 4px; }
+  .sidebar .row { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: 5px; cursor: default; }
+  .sidebar .row:hover { background: rgba(0,0,0,0.05); }
+  .sidebar .row.sel { background: var(--blue); color: #fff; }
+  .sqico { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(#7cc3ff, #1a7de8); flex: none; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); flex: none; }
+  .content { flex: 1; padding: 14px; background: var(--panel-solid); overflow-y: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  .item-tile { text-align: center; padding: 10px 6px; border-radius: 6px; cursor: default; user-select: none; }
+  .item-tile svg { width: 56px; height: 56px; }
+  .item-tile .name { margin-top: 6px; font-size: 12px; display: inline-block; padding: 1px 6px; border-radius: 4px; }
+  .item-tile.sel .name { background: var(--blue); color: #fff; }
+  .item-tile:not(.sel):hover .name { background: rgba(0,0,0,0.05); }
+
+  /* Mail window */
+  #mail { width: 640px; height: 390px; }
+  .mail-list { width: 235px; border-right: 1px solid var(--line); overflow-y: auto; background: #fbfbfb; }
+  .mail-item { padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: default; }
+  .mail-item:hover { background: rgba(0,0,0,0.04); }
+  .mail-item.sel { background: var(--blue); color: #fff; }
+  .mail-item .from { font-weight: 600; font-size: 12.5px; display: flex; justify-content: space-between; }
+  .mail-item .subj { font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-item .snip { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-item.sel .snip, .mail-item.sel .from span { color: #dbeaff; }
+  .mail-read { flex: 1; padding: 18px 20px; background: #fff; overflow-y: auto; }
+  .mail-read h3 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .mail-read .meta { font-size: 12px; color: var(--muted); margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .mail-read p { font-size: 13px; line-height: 1.6; margin-bottom: 10px; }
+
+  /* Music window */
+  #music { width: 460px; height: 400px; }
+  .music-body { flex: 1; display: flex; flex-direction: column; padding: 10px 12px; background: #fff; }
+  .music-head { font-size: 12px; color: var(--muted); padding: 2px 6px 8px; }
+  .track-list { flex: 1; overflow-y: auto; }
+  .track { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-radius: 5px; cursor: default; font-size: 12.5px; }
+  .track:hover { background: rgba(0,0,0,0.04); }
+  .track.sel { background: var(--blue); color: #fff; }
+  .track .artist { color: var(--muted); }
+  .track.sel .artist { color: #dbeaff; }
+  .track .len { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .track.sel .len { color: #dbeaff; }
+  .np { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; }
+  .np .info { width: 150px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .np .info b { display: block; font-size: 12.5px; }
+  .play {
+    width: 32px; height: 32px; border-radius: 50%; border: 1px solid #b5b5b5; cursor: pointer;
+    background: linear-gradient(#ffffff, #efefef); font-size: 13px; display: flex; align-items: center; justify-content: center;
+  }
+  .progress { flex: 1; height: 4px; background: #d8d8d8; border-radius: 2px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .9s linear; }
+  .time { font-size: 11px; color: var(--muted); width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Photos window */
+  #photos { width: 520px; height: 390px; }
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .photo { cursor: default; border-radius: 8px; padding: 6px; }
+  .photo .thumb {
+    height: 100px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, #eaf7e6, #cfe9cb); border: 1px solid rgba(0,0,0,0.06);
+  }
+  .photo .thumb svg { width: 80px; height: 80px; }
+  .photo .cap { font-size: 11.5px; text-align: center; margin-top: 4px; }
+  .photo.sel { background: rgba(26,125,232,0.15); }
+  .photo.sel .cap { color: var(--blue); font-weight: 600; }
+
+  /* Safari window */
+  #safari { width: 640px; height: 430px; }
+  .s-toolbar {
+    display: flex; align-items: center; gap: 10px; padding: 6px 10px;
+    background: linear-gradient(#f4f4f4, #e2e2e2); border-bottom: 1px solid #bbb;
+  }
+  .s-nav { color: #888; font-size: 16px; padding: 0 4px; user-select: none; }
+  .s-url {
+    flex: 1; background: #fff; border: 1px solid #bbb; border-radius: 6px;
+    padding: 4px 10px; font-size: 12px; color: #555; text-align: center;
+  }
+  .s-cartbtn {
+    font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 5px; cursor: pointer;
+    background: linear-gradient(#ffffff, #f0f0f0); border: 1px solid #b5b5b5;
+  }
+  .s-page { height: calc(100% - 30px - 30px - 41px); overflow-y: auto; background: #fff; color: #222; }
+  .s-hero {
+    background: linear-gradient(135deg, #3aa64a, #1f6f35); color: #fff;
+    padding: 22px; text-align: center;
+  }
+  .s-hero h2 { font-size: 24px; font-weight: 300; }
+  .s-hero p { font-size: 12px; opacity: .85; margin-top: 4px; }
+  .s-banner { min-height: 18px; text-align: center; font-size: 12.5px; color: #1f6f35; padding: 8px; }
+  .s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; padding: 6px 16px 14px; }
+  .s-card { border: 1px solid #e3e3e3; border-radius: 8px; padding: 12px; text-align: center; font-size: 12.5px; }
+  .s-thumb { display: flex; justify-content: center; margin-bottom: 6px; }
+  .s-thumb svg { width: 70px; height: 70px; }
+  .s-card button {
+    margin-top: 8px; font: inherit; font-size: 12px; color: #fff; cursor: pointer;
+    background: linear-gradient(#5aa9f7, #1a7de8); border: 1px solid #1466c9; border-radius: 6px; padding: 5px 10px;
+  }
+  .s-checkout { text-align: center; padding: 6px 0 12px; }
+  .s-checkout button {
+    font: inherit; font-size: 13px; cursor: pointer; padding: 6px 16px; border-radius: 6px;
+    background: linear-gradient(#ffffff, #f0f0f0); border: 1px solid #b5b5b5;
+  }
+  .s-footer { font-size: 11px; color: #777; padding: 12px 16px; text-align: center; border-top: 1px solid #eee; }
+
+  /* Safari tabs */
+  .s-tabs {
+    display: flex; gap: 2px; padding: 6px 8px 0; background: #dcdcdc; border-bottom: 1px solid #bbb;
+  }
+  .s-tab {
+    font: inherit; font-size: 12px; padding: 5px 14px; max-width: 220px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+    background: #e9e9e9; color: #444; border: 1px solid #bbb; border-bottom: none; border-radius: 7px 7px 0 0;
+  }
+  .s-tab.active { background: #fff; color: #111; }
+
+  /* Really Funny Video tab */
+  .v-wrap { padding: 16px; text-align: center; }
+  .v-title { font-size: 18px; font-weight: 600; margin-bottom: 12px; }
+  .v-player {
+    position: relative; width: 100%; max-width: 480px; aspect-ratio: 16 / 9; margin: 0 auto;
+    background: #111; border-radius: 8px; overflow: hidden;
+  }
+  .v-video { width: 100%; height: 100%; display: block; background: #111; }
+  .v-note { font-size: 11.5px; color: #777; margin-top: 12px; }
+
+  /* Dock */
+  .dock {
+    position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 3;
+    display: flex; align-items: flex-end; gap: 6px; padding: 6px 12px 8px;
+    background: rgba(255,255,255,0.35);
+    backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255,255,255,0.5); border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+  }
+  .dock .app {
+    width: 50px; border: none; background: transparent; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center;
+    transition: transform .18s ease;
+  }
+  .dock .app svg { width: 50px; height: 50px; display: block; }
+  .dock .app:hover { transform: translateY(-8px) scale(1.15); }
+  .dock .app.bounce { animation: bounce .6s ease 2; }
+  .dock .app .ind { width: 4px; height: 4px; margin-top: 3px; border-radius: 50%; background: #444; opacity: 0; }
+  .dock .app.open .ind { opacity: .8; }
+  @keyframes bounce {
+    0%,100% { transform: translateY(0); }
+    30% { transform: translateY(-14px); }
+    60% { transform: translateY(-4px); }
+  }
+
+  /* Lock screen */
+  #lock {
+    position: fixed; inset: 0; z-index: 1000; color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(184,255,176,0.35), transparent 55%),
+      linear-gradient(180deg, #2c5a7e 0%, #3f7a8f 45%, #2f5a40 80%, #1f3d2a 100%);
+    transition: opacity .6s ease;
+  }
+  #lock.hide { opacity: 0; pointer-events: none; }
+  .lock-time { font-size: 76px; font-weight: 200; font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px rgba(0,0,0,0.3); }
+  .lock-date { font-size: 16px; opacity: .9; margin-bottom: 26px; }
+  .avatar {
+    width: 84px; height: 84px; border-radius: 50%;
+    background: linear-gradient(180deg, #8fd87a, #2a7d37);
+    border: 2px solid rgba(255,255,255,0.6); box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .avatar svg { width: 36px; height: 46px; fill: #fff; }
+  .uname { margin-top: 12px; font-size: 18px; font-weight: 600; }
+  .pw-row { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
+  .pw-row input {
+    width: 220px; padding: 7px 14px; border-radius: 999px; outline: none;
+    border: 1px solid rgba(255,255,255,0.55); background: rgba(255,255,255,0.22);
+    color: #fff; font: inherit; font-size: 14px; text-align: center; letter-spacing: 3px;
+  }
+  .pw-row input::placeholder { color: rgba(255,255,255,0.75); letter-spacing: 0; }
+  .pw-row button {
+    width: 30px; height: 30px; border-radius: 50%; border: none; cursor: pointer;
+    background: rgba(255,255,255,0.3); color: #fff; font-size: 15px;
+  }
+  .pw-row.shake { animation: shake .4s; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-10px); }
+    40% { transform: translateX(10px); }
+    60% { transform: translateX(-6px); }
+    80% { transform: translateX(6px); }
+  }
+  .lock-msg { min-height: 18px; font-size: 12px; margin-top: 8px; opacity: .92; }
+  .link {
+    background: none; border: none; color: #fff; text-decoration: underline; cursor: pointer;
+    font: inherit; font-size: 12px; opacity: .85; margin-top: 6px;
+  }
+  .hint {
+    font-size: 12.5px; max-width: 320px; text-align: center; line-height: 1.5;
+    background: rgba(0,0,0,0.28); padding: 9px 14px; border-radius: 9px; margin-top: 8px;
+  }
+
+  /* Kernel panic */
+  #panic {
+    display: none; position: fixed; inset: 0; z-index: 2000; background: #000; color: #b8ffb0;
+    font-family: Menlo, Consolas, "Courier New", monospace; font-size: 14px; line-height: 1.5;
+    padding: 34px 40px; white-space: pre-wrap; overflow: hidden;
+  }
+  #panic .cursor { display: inline-block; width: 8px; height: 15px; background: #b8ffb0; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  @media (max-width: 640px) {
+    #finder { width: 92vw; height: 280px; }
+    .sidebar { width: 110px; }
+    .dock .app { width: 40px; }
+    .dock .app svg { width: 40px; height: 40px; }
+    .lock-time { font-size: 56px; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- Shared gradients for the Apple-style icons -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="gFinder" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc8ff"/><stop offset="1" stop-color="#1a6fe0"/></linearGradient>
+      <linearGradient id="gSafari" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd8e3"/></linearGradient>
+      <linearGradient id="gMail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#2a8ef0"/></linearGradient>
+      <linearGradient id="gMusic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a95"/><stop offset="1" stop-color="#e0245e"/></linearGradient>
+      <linearGradient id="gPrefs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7dbe0"/><stop offset="1" stop-color="#7d858f"/></linearGradient>
+      <linearGradient id="gFolder" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad6ff"/><stop offset="1" stop-color="#2f8ff0"/></linearGradient>
+      <linearGradient id="gGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    </defs>
+  </svg>
+
+  <!-- Apple logo, reused everywhere -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="apple" viewBox="0 0 384 512">
+      <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+    </symbol>
+  </svg>
+
+  <div class="wallpaper" aria-hidden="true">
+    <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+      <path d="M0 560 L120 470 L220 520 L340 430 L470 510 L600 400 L740 500 L880 420 L1010 500 L1150 410 L1280 490 L1420 430 L1600 520 L1600 900 L0 900 Z" fill="#9fc3d8" opacity="0.8"/>
+      <path d="M0 640 L90 560 L180 600 L260 520 L330 580 L420 540 L520 620 L640 560 L760 640 L900 580 L1040 650 L1180 560 L1300 630 L1440 580 L1600 650 L1600 900 L0 900 Z" fill="#6f9a7a" opacity="0.9"/>
+      <path d="M0 720 L160 680 L300 710 L460 670 L620 720 L800 690 L980 730 L1140 690 L1320 725 L1480 700 L1600 720 L1600 900 L0 900 Z" fill="#3f6e4f"/>
+      <path d="M0 790 L200 760 L420 790 L700 760 L960 800 L1240 770 L1600 800 L1600 900 L0 900 Z" fill="#2c5238"/>
+    </svg>
+  </div>
+
+  <nav class="menubar">
+    <div class="left">
+      <span class="apple" id="appleMenu" role="button" tabindex="0" aria-label="Apple menu">
+        <svg viewBox="0 0 384 512"><use href="#apple"/></svg>
+      </span>
+      <strong>OS X Weed</strong>
+      <span class="item">File</span>
+      <span class="item">Edit</span>
+      <span class="item">View</span>
+      <span class="item">Strain</span>
+      <span class="item">Window</span>
+      <span class="item">Help</span>
+    </div>
+    <div class="right">
+      <span>Wi-Fi</span>
+      <span>Battery 100%</span>
+      <span class="clock">Sun 4/20/2014&nbsp;&nbsp;4:20 AM</span>
+    </div>
+  </nav>
+
+  <!-- About window -->
+  <section class="window" id="about" aria-label="About OS X Weed">
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light close" role="button" aria-label="Close"><span>×</span></span>
+        <span class="light min" role="button" aria-label="Minimize"><span>–</span></span>
+        <span class="light max" role="button" aria-label="Full screen"><span>+</span></span>
+      </div>
+      <div class="title">About This Mac</div>
+    </div>
+    <div class="body">
+      <div class="logo" id="logo" title="Click me">
+        <svg viewBox="0 0 384 512"><use href="#apple"/></svg>
+      </div>
+      <h1>OS X <b>Weed</b></h1>
+      <div class="version">Version 10.10 Yosemite</div>
+      <p class="tagline">Chill, green, and built for taking it easy. Fast boots, smooth scrolling, and a calm interface that stays out of your way.</p>
+      <div class="rule"></div>
+      <div class="btnrow">
+        <button class="btn" id="checkBtn">Software Update…</button>
+        <button class="btn primary" id="okBtn">OK</button>
+      </div>
+      <div id="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- Finder window -->
+  <section class="window" id="finder" aria-label="Editions">
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light close" role="button" aria-label="Close"><span>×</span></span>
+        <span class="light min" role="button" aria-label="Minimize"><span>–</span></span>
+        <span class="light max" role="button" aria-label="Full screen"><span>+</span></span>
+      </div>
+      <div class="title" id="finderTitle">Editions</div>
+    </div>
+    <div class="split">
+      <aside class="sidebar">
+        <h4>Favorites</h4>
+        <div class="row sel" data-title="Recents"><span class="sqico"></span>Recents</div>
+        <div class="row" data-title="Applications"><span class="sqico"></span>Applications</div>
+        <div class="row" data-title="Desktop"><span class="sqico"></span>Desktop</div>
+        <div class="row" data-title="Downloads"><span class="sqico"></span>Downloads</div>
+        <h4>Tags</h4>
+        <div class="row" data-title="Chill"><span class="dot"></span>Chill</div>
+        <div class="row" data-title="Focus"><span class="dot" style="background:#1a7de8"></span>Focus</div>
+      </aside>
+      <main class="content">
+        <div class="grid" id="grid">
+          <div class="item-tile" tabindex="0" data-msg="Sativa Edition: more energy, same calm.">
+            <svg viewBox="0 0 64 64"><path d="M6 14h18l5 6h29v34H6z" fill="url(#gFolder)"/><rect x="6" y="24" width="52" height="30" rx="3" fill="url(#gFolder)"/><path d="M6 24h52v3H6z" fill="#fff" opacity=".35"/></svg>
+            <div class="name">Sativa</div>
+          </div>
+          <div class="item-tile" tabindex="0" data-msg="Indica Edition: fewer windows, more naps.">
+            <svg viewBox="0 0 64 64"><path d="M6 14h18l5 6h29v34H6z" fill="url(#gFolder)"/><rect x="6" y="24" width="52" height="30" rx="3" fill="url(#gFolder)"/><path d="M6 24h52v3H6z" fill="#fff" opacity=".35"/></svg>
+            <div class="name">Indica</div>
+          </div>
+          <div class="item-tile" tabindex="0" data-msg="Hybrid Edition: the best of both worlds.">
+            <svg viewBox="0 0 64 64"><path d="M6 14h18l5 6h29v34H6z" fill="url(#gFolder)"/><rect x="6" y="24" width="52" height="30" rx="3" fill="url(#gFolder)"/><path d="M6 24h52v3H6z" fill="#fff" opacity=".35"/></svg>
+            <div class="name">Hybrid</div>
+          </div>
+          <div class="item-tile" tabindex="0" data-msg="Dev Preview: experimental. Do not operate heavy machinery.">
+            <svg viewBox="0 0 64 64"><path d="M6 14h18l5 6h29v34H6z" fill="url(#gFolder)"/><rect x="6" y="24" width="52" height="30" rx="3" fill="url(#gFolder)"/><path d="M6 24h52v3H6z" fill="#fff" opacity=".35"/></svg>
+            <div class="name">Dev Preview</div>
+          </div>
+          <div class="item-tile" tabindex="0" data-msg="Mellow Release: slightly slower, deeply relaxed.">
+            <svg viewBox="0 0 64 64"><path d="M6 14h18l5 6h29v34H6z" fill="url(#gFolder)"/><rect x="6" y="24" width="52" height="30" rx="3" fill="url(#gFolder)"/><path d="M6 24h52v3H6z" fill="#fff" opacity=".35"/></svg>
+            <div class="name">Mellow</div>
+          </div>
+        </div>
+        <div class="pathbar" id="pathbar">5 editions · Ready to get lifted</div>
+      </main>
+    </div>
+  </section>
+
+  <!-- Mail window -->
+  <section class="window" id="mail" aria-label="Mail">
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light close" role="button" aria-label="Close"><span>×</span></span>
+        <span class="light min" role="button" aria-label="Minimize"><span>–</span></span>
+        <span class="light max" role="button" aria-label="Full screen"><span>+</span></span>
+      </div>
+      <div class="title">Inbox (7 unread, all of them about weed)</div>
+    </div>
+    <div class="split">
+      <div class="mail-list" id="mailList"></div>
+      <div class="mail-read" id="mailRead"></div>
+    </div>
+  </section>
+
+  <!-- Music window -->
+  <section class="window" id="music" aria-label="Music">
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light close" role="button" aria-label="Close"><span>×</span></span>
+        <span class="light min" role="button" aria-label="Minimize"><span>–</span></span>
+        <span class="light max" role="button" aria-label="Full screen"><span>+</span></span>
+      </div>
+      <div class="title">Music · Strain Radio</div>
+    </div>
+    <div class="music-body">
+      <div class="music-head">Strain Radio · 7 songs · all about weed, somehow</div>
+      <div class="track-list" id="trackList"></div>
+      <div class="np">
+        <button class="play" id="playBtn" aria-label="Play">▶</button>
+        <div class="info"><b id="npTitle">Nothing playing</b><span id="npArtist">Pick a track, any track</span></div>
+        <div class="time" id="npElapsed">0:00</div>
+        <div class="progress"><i id="npBar"></i></div>
+        <div class="time" id="npTotal">0:00</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Photos window -->
+  <section class="window" id="photos" aria-label="Photos">
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light close" role="button" aria-label="Close"><span>×</span></span>
+        <span class="light min" role="button" aria-label="Minimize"><span>–</span></span>
+        <span class="light max" role="button" aria-label="Full screen"><span>+</span></span>
+      </div>
+      <div class="title">Photos · Totally Normal Plants</div>
+    </div>
+    <div class="content" style="height: calc(100% - 30px);">
+      <div class="photo-grid" id="photoGrid"></div>
+      <div class="pathbar" id="photoPath">8 photos · none of them are bagels</div>
+    </div>
+  </section>
+
+  <!-- Safari window -->
+  <section class="window" id="safari" aria-label="Safari">
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light close" role="button" aria-label="Close"><span>×</span></span>
+        <span class="light min" role="button" aria-label="Minimize"><span>–</span></span>
+        <span class="light max" role="button" aria-label="Full screen"><span>+</span></span>
+      </div>
+      <div class="title">The Sticky Icky Store</div>
+    </div>
+    <div class="s-tabs">
+      <button class="s-tab active" data-tab="store">The Sticky Icky Store</button>
+      <button class="s-tab" data-tab="video">Really Funny Video</button>
+    </div>
+    <div class="s-toolbar">
+      <span class="s-nav">‹ ›</span>
+      <div class="s-url" id="sUrl">https://www.stickyickystore.example/</div>
+      <button class="s-cartbtn" id="sCart">Cart (0)</button>
+    </div>
+    <div class="s-page" id="sPage"></div>
+  </section>
+
+  <!-- Dock -->
+  <footer class="dock" aria-label="Dock">
+    <button class="app" data-win="finder" title="Finder">
+      <svg viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#gFinder)"/>
+        <rect x="2" y="2" width="60" height="30" rx="14" fill="url(#gGloss)"/>
+        <path d="M8 62 L8 34 Q32 22 56 34 L56 62 Z" fill="#ffffff" opacity=".92"/>
+        <ellipse cx="24" cy="36" rx="3.2" ry="5" fill="#1a4f9e"/>
+        <ellipse cx="40" cy="36" rx="3.2" ry="5" fill="#1a4f9e"/>
+        <path d="M22 47 Q32 55 42 47" stroke="#1a4f9e" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </svg>
+      <span class="ind"></span>
+    </button>
+    <button class="app" data-win="safari" title="Safari">
+      <svg viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="30" fill="url(#gSafari)" stroke="#b7c2d0" stroke-width="1"/>
+        <circle cx="32" cy="32" r="30" fill="url(#gGloss)"/>
+        <polygon points="40,20 28,36 24,44 36,28" fill="#e0245e"/>
+        <polygon points="24,44 36,28 40,20 28,36" fill="#1a7de8" opacity=".85"/>
+        <circle cx="32" cy="32" r="2.5" fill="#fff"/>
+      </svg>
+      <span class="ind"></span>
+    </button>
+    <button class="app" data-win="mail" title="Mail">
+      <svg viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#gMail)"/>
+        <rect x="2" y="2" width="60" height="30" rx="14" fill="url(#gGloss)"/>
+        <rect x="12" y="19" width="40" height="28" rx="3" fill="#fff"/>
+        <path d="M13 21 L32 35 L51 21" stroke="#2a8ef0" stroke-width="3" fill="none" stroke-linejoin="round"/>
+      </svg>
+      <span class="ind"></span>
+    </button>
+    <button class="app" data-win="music" title="Music">
+      <svg viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#gMusic)"/>
+        <rect x="2" y="2" width="60" height="30" rx="14" fill="url(#gGloss)"/>
+        <path d="M26 46 V18 L48 13 V41" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/>
+        <circle cx="21" cy="46" r="6" fill="#fff"/>
+        <circle cx="43" cy="41" r="6" fill="#fff"/>
+      </svg>
+      <span class="ind"></span>
+    </button>
+    <button class="app" data-win="photos" title="Photos">
+      <svg viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="#ffffff"/>
+        <g transform="translate(32 32)">
+          <ellipse cx="0" cy="-12" rx="6" ry="11" fill="#ff5f57"/>
+          <ellipse cx="0" cy="-12" rx="6" ry="11" fill="#febc2e" transform="rotate(60)"/>
+          <ellipse cx="0" cy="-12" rx="6" ry="11" fill="#28c840" transform="rotate(120)"/>
+          <ellipse cx="0" cy="-12" rx="6" ry="11" fill="#1a7de8" transform="rotate(180)"/>
+          <ellipse cx="0" cy="-12" rx="6" ry="11" fill="#af52de" transform="rotate(240)"/>
+          <ellipse cx="0" cy="-12" rx="6" ry="11" fill="#ff9500" transform="rotate(300)"/>
+        </g>
+      </svg>
+      <span class="ind"></span>
+    </button>
+    <button class="app" data-win="about" title="System Preferences">
+      <svg viewBox="0 0 64 64">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#gPrefs)"/>
+        <rect x="2" y="2" width="60" height="30" rx="14" fill="url(#gGloss)"/>
+        <circle cx="32" cy="32" r="15" fill="none" stroke="#4a5059" stroke-width="7" stroke-dasharray="4 4"/>
+        <circle cx="32" cy="32" r="12" fill="#4a5059"/>
+        <circle cx="32" cy="32" r="5" fill="#d7dbe0"/>
+      </svg>
+      <span class="ind"></span>
+    </button>
+  </footer>
+
+  <!-- Lock screen -->
+  <div id="lock" role="dialog" aria-label="Lock screen">
+    <div class="lock-time">4:20</div>
+    <div class="lock-date">Sun 4/20/2014</div>
+    <div class="avatar"><svg viewBox="0 0 384 512"><use href="#apple"/></svg></div>
+    <div class="uname">Mellow</div>
+    <div class="pw-row" id="pwRow">
+      <input id="pw" type="password" placeholder="Password" autocomplete="off" aria-label="Password">
+      <button id="go" aria-label="Log in">→</button>
+    </div>
+    <div class="lock-msg" id="lockMsg"></div>
+    <button class="link" id="hintBtn">Show password hint</button>
+    <div class="hint" id="hint" hidden>Hint: Look at the clock in the menu bar. Now look at the date. Notice anything?</div>
+  </div>
+
+  <!-- Kernel panic -->
+  <div id="panic" aria-live="assertive"></div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const MENU_H = 24;
+  let zTop = 10;
+
+  /* ---------- Window registry ---------- */
+  const WINDOWS = {
+    about:  { el: $("#about"),  open: true,  pos: () => ({ left: Math.max(12, (innerWidth - 360) / 2), top: 70 }) },
+    finder: { el: $("#finder"), open: true,  pos: () => innerWidth < 640 ? { left: 12, top: 300 } : { left: 36, top: 130 } },
+    mail:   { el: $("#mail"),   open: false, pos: () => ({ left: 90, top: 100 }) },
+    music:  { el: $("#music"),  open: false, pos: () => ({ left: Math.max(12, innerWidth - 500), top: 140 }) },
+    photos: { el: $("#photos"), open: false, pos: () => ({ left: 200, top: 120 }) },
+    safari: { el: $("#safari"), open: false, pos: () => ({ left: 110, top: 90 }) }
+  };
+
+  function front(w) { w.style.zIndex = ++zTop; }
+  function isShown(w) { return !w.hidden && !w.classList.contains("genie"); }
+
+  function showWin(w) { w.classList.remove("genie"); w.hidden = false; front(w); syncDock(); }
+  function hideWin(w) {
+    w.hidden = true; w.classList.remove("genie");
+    if (w.classList.contains("max")) restoreWin(w);
+    syncDock();
+  }
+  function minimizeWin(w) {
+    if (!isShown(w)) return;
+    w.classList.add("genie");
+    setTimeout(() => {
+      if (w.classList.contains("genie")) { w.hidden = true; w.classList.remove("genie"); syncDock(); }
+    }, 300);
+  }
+  function fillWin(w) {
+    if (w.classList.contains("max")) return;
+    const r = w.getBoundingClientRect();
+    w.dataset.saved = JSON.stringify({ left: r.left, top: r.top, width: r.width, height: r.height });
+    w.classList.add("max");
+    placeFull(w); front(w);
+  }
+  function placeFull(w) {
+    w.style.left = "0px"; w.style.top = "0px";
+    w.style.width = innerWidth + "px"; w.style.height = innerHeight + "px";
+  }
+  function restoreWin(w) {
+    if (!w.classList.contains("max")) return;
+    const s = JSON.parse(w.dataset.saved || "null");
+    w.classList.remove("max");
+    if (s) {
+      w.style.left = s.left + "px"; w.style.top = s.top + "px";
+      w.style.width = s.width + "px"; w.style.height = s.height + "px";
+    }
+    front(w);
+  }
+  function toggleFull(w) { w.classList.contains("max") ? restoreWin(w) : fillWin(w); }
+
+  function clampPos(w, x, y) {
+    return {
+      x: Math.min(innerWidth - 120, Math.max(-(w.offsetWidth - 120), x)),
+      y: Math.min(innerHeight - 40, Math.max(MENU_H, y))
+    };
+  }
+
+  function wireWindow(w) {
+    const bar = w.querySelector(".titlebar");
+    const [closeBtn, minBtn, maxBtn] = w.querySelectorAll(".light");
+    w.addEventListener("pointerdown", () => front(w));
+    closeBtn.addEventListener("click", e => { e.stopPropagation(); hideWin(w); });
+    minBtn.addEventListener("click", e => { e.stopPropagation(); minimizeWin(w); });
+    maxBtn.addEventListener("click", e => { e.stopPropagation(); toggleFull(w); });
+    bar.addEventListener("dblclick", e => { if (!e.target.closest(".light")) toggleFull(w); });
+    bar.addEventListener("pointerdown", e => {
+      if (e.target.closest(".light") || w.classList.contains("max")) return;
+      e.preventDefault();
+      const r = w.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      w.classList.add("dragging");
+      const move = ev => {
+        const p = clampPos(w, ev.clientX - dx, ev.clientY - dy);
+        w.style.left = p.x + "px"; w.style.top = p.y + "px";
+      };
+      const up = () => {
+        w.classList.remove("dragging");
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
+  }
+
+  function resetWindows() {
+    Object.values(WINDOWS).forEach(({ el, open, pos }) => {
+      el.classList.remove("max", "genie", "dragging");
+      el.style.width = ""; el.style.height = "";
+      const p = pos();
+      el.style.left = p.left + "px"; el.style.top = p.top + "px";
+      el.hidden = !open;
+    });
+    // Finder keeps its fixed size
+    $("#finder").style.width = "";
+    $("#finder").style.height = "";
+    syncDock();
+  }
+
+  window.addEventListener("resize", () => $$(".window.max").forEach(placeFull));
+
+  function syncDock() {
+    $$(".dock .app[data-win]").forEach(btn => {
+      btn.classList.toggle("open", isShown(WINDOWS[btn.dataset.win].el));
+    });
+  }
+
+  /* ---------- Content: Mail ---------- */
+  const EMAILS = [
+    { from: "Snack Department", time: "4:20 AM", subject: "Your munchies order is out for delivery",
+      snip: "Good news! Your order of chips, cookies, and something called 'Tiger Dust' has shipped.",
+      body: [
+        "Good news! Your order of chips, cookies, and something called 'Tiger Dust' is on its way.",
+        "Estimated arrival: whenever you stop staring at the ceiling.",
+        "Thanks for being chill with us!"
+      ] },
+    { from: "Dave (Engineering)", time: "3:58 AM", subject: "Re: Re: Re: Should we name it OS X Weed?",
+      snip: "Federighi says it's a naming option. I say we ship it.",
+      body: [
+        "After the keynote, the team voted 4-1 that 'Weed' tests really well with people who have no idea what Yosemite is.",
+        "Legal would like it noted that the marketing van has been parked by the lake for three days.",
+        "Still not sure how we'll explain the 'Dev Preview' edition to the press."
+      ] },
+    { from: "Mellow Weekly", time: "Yesterday", subject: "Your weekly chill report",
+      snip: "This week you were 40% more relaxed. Keep up the great vibes!",
+      body: [
+        "Congratulations! This week you were 40% more relaxed than last week.",
+        "Your top chill activities: napping, staring at plants, and reading the Terms of Service for fun.",
+        "Stay mellow out there."
+      ] },
+    { from: "Grandma", time: "Yesterday", subject: "Did you see the clock thing??",
+      snip: "Honey, your computer says 4:20 and the calendar says 4/20. Is that a sign?",
+      body: [
+        "Honey, your computer says 4:20 and the calendar says 4/20. Is that a sign?",
+        "Also, please tell your computer to call me back.",
+        "Love you. Eat something."
+      ] },
+    { from: "Calendar", time: "Monday", subject: "Reminder: Meeting at 4:20 AM (no, really)",
+      snip: "Your 'Sync Stash' meeting starts in 15 minutes. Attendees: 0. Snacks: unlimited.",
+      body: [
+        "Your 'Sync Stash' meeting starts in 15 minutes.",
+        "Attendees: 0. Snacks: unlimited. Mood: relaxed.",
+        "You can decline, but we both know you won't."
+      ] },
+    { from: "Plant Care Co.", time: "Sunday", subject: "Your plant needs more sunlight (and love)",
+      snip: "Good news: your plant is doing great. Bad news: it has opinions about the blinds.",
+      body: [
+        "Good news: your plant is doing great.",
+        "Bad news: it has opinions about the blinds.",
+        "Try moving it near a window and telling it you believe in it. Reply STOP to stop receiving reminders about photosynthesis."
+      ] },
+    { from: "Updates (Parody Bot)", time: "Sunday", subject: "Your Mac appears to be feeling hazy",
+      snip: "Restart recommended. Also, please drink some water and reconsider your life choices.",
+      body: [
+        "Your Mac appears to be feeling a little hazy.",
+        "A restart is recommended. Please stretch first.",
+        "This is an automated message. It was written by someone who is also a little hazy."
+      ] }
+  ];
+
+  let selectedMail = 0;
+  function renderMail() {
+    const list = $("#mailList");
+    list.innerHTML = "";
+    EMAILS.forEach((m, i) => {
+      const row = document.createElement("div");
+      row.className = "mail-item" + (i === selectedMail ? " sel" : "");
+      row.innerHTML = `<div class="from">${m.from}<span>${m.time}</span></div>
+        <div class="subj">${m.subject}</div><div class="snip">${m.snip}</div>`;
+      row.addEventListener("click", () => { selectedMail = i; renderMail(); renderReader(); });
+      list.appendChild(row);
+    });
+    renderReader();
+  }
+  function renderReader() {
+    const m = EMAILS[selectedMail];
+    $("#mailRead").innerHTML = `<h3>${m.subject}</h3>
+      <div class="meta">From: ${m.from} &middot; ${m.time}</div>
+      ${m.body.map(p => `<p>${p}</p>`).join("")}`;
+  }
+
+  /* ---------- Content: Music ---------- */
+  const TRACKS = [
+    { title: "Lo-fi Greenhouse Mix", artist: "The Mellow Yellows", secs: 260 },
+    { title: "Munchies (Radio Edit)", artist: "DJ Dankmode", secs: 222 },
+    { title: "Slow Burn", artist: "Kush & the Couch", secs: 304 },
+    { title: "Rolling Hills (Not That Kind)", artist: "The Sativa Sisters", secs: 213 },
+    { title: "Keep It Chill", artist: "Hybrid Sounds Collective", secs: 241 },
+    { title: "4:20 AM (Sleepy Version)", artist: "Indica Nights", secs: 260 },
+    { title: "Never Gonna Give You Up", artist: "Rick Astley", secs: 213 }
+  ];
+  let trackIdx = 0, playing = false, elapsed = 0, tick = null;
+
+  const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+  function renderTracks() {
+    const list = $("#trackList");
+    list.innerHTML = "";
+    TRACKS.forEach((t, i) => {
+      const row = document.createElement("div");
+      row.className = "track" + (i === trackIdx ? " sel" : "");
+      row.innerHTML = `<div><b style="font-weight:600">${t.title}</b> <span class="artist">· ${t.artist}</span></div>
+        <div class="len">${fmt(t.secs)}</div>`;
+      row.addEventListener("dblclick", () => { trackIdx = i; startTrack(true); });
+      row.addEventListener("click", () => { trackIdx = i; elapsed = 0; renderTracks(); updateNP(); });
+      list.appendChild(row);
+    });
+  }
+
+  function updateNP() {
+    const t = TRACKS[trackIdx];
+    $("#npTitle").textContent = t.title;
+    $("#npArtist").textContent = t.artist;
+    $("#npTotal").textContent = fmt(t.secs);
+    $("#npElapsed").textContent = fmt(elapsed);
+    $("#npBar").style.width = (elapsed / t.secs * 100) + "%";
+    $("#playBtn").textContent = playing ? "❚❚" : "▶";
+  }
+
+  function startTrack(play) {
+    elapsed = 0; renderTracks(); updateNP();
+    if (play) setPlaying(true);
+  }
+
+  function setPlaying(on) {
+    playing = on;
+    clearInterval(tick);
+    if (on) {
+      tick = setInterval(() => {
+        elapsed++;
+        const t = TRACKS[trackIdx];
+        if (elapsed >= t.secs) {
+          trackIdx = (trackIdx + 1) % TRACKS.length;
+          elapsed = 0;
+          renderTracks();
+        }
+        updateNP();
+      }, 1000);
+    }
+    updateNP();
+  }
+
+  $("#playBtn").addEventListener("click", () => setPlaying(!playing));
+
+  /* ---------- Content: Photos (illustrated, not real photos) ---------- */
+  const PHOTOS = [
+    { cap: "IMG_0420: totally normal leaf", color: "#2f8a3a" },
+    { cap: "IMG_0421: not a bagel", color: "#3aa64a" },
+    { cap: "IMG_0422: plant with opinions", color: "#4fbf55" },
+    { cap: "IMG_0423: sunset, but greener", color: "#267a45" },
+    { cap: "IMG_0424: the Dev Preview leaf", color: "#58b848" },
+    { cap: "IMG_0425: taken during a nap", color: "#2d7d3f" },
+    { cap: "IMG_0426: Mellow Release leaf", color: "#67c25f" },
+    { cap: "IMG_0427: I swear it's just a fern", color: "#33963f" }
+  ];
+
+  function leafSVG(color) {
+    const angles = [0, -42, 42, -82, 82, -124, 124];
+    const lengths = [44, 36, 36, 28, 28, 20, 20];
+    let shapes = "";
+    angles.forEach((a, i) => {
+      const L = lengths[i];
+      shapes += `<ellipse cx="50" cy="${60 - L / 2}" rx="${6 + (i === 0 ? 1 : 0)}" ry="${L / 2}" fill="${color}" transform="rotate(${a} 50 60)"/>`;
+    });
+    return `<svg viewBox="0 0 100 100"><rect x="48.5" y="58" width="3" height="36" rx="1.5" fill="#2a6b2a"/>${shapes}<circle cx="50" cy="60" r="4" fill="${color}"/></svg>`;
+  }
+
+  let selectedPhoto = -1;
+  function renderPhotos() {
+    const grid = $("#photoGrid");
+    grid.innerHTML = "";
+    PHOTOS.forEach((p, i) => {
+      const tile = document.createElement("div");
+      tile.className = "photo" + (i === selectedPhoto ? " sel" : "");
+      tile.innerHTML = `<div class="thumb">${leafSVG(p.color)}</div><div class="cap">${p.cap}</div>`;
+      tile.addEventListener("click", () => {
+        selectedPhoto = i;
+        renderPhotos();
+        $("#photoPath").textContent = p.cap + " · 1 of 8 selected";
+      });
+      grid.appendChild(tile);
+    });
+  }
+
+  /* ---------- Dock, menu, and misc ---------- */
+  const pathbar = $("#pathbar");
+  const status = $("#status");
+
+  function bounce(btn) {
+    btn.classList.remove("bounce"); void btn.offsetWidth; btn.classList.add("bounce");
+    setTimeout(() => btn.classList.remove("bounce"), 1300);
+  }
+
+  $$(".dock .app").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.busy) return;
+      btn.dataset.busy = "1";
+      bounce(btn);
+      setTimeout(() => {
+        delete btn.dataset.busy;
+        if (btn.dataset.win) {
+          const w = WINDOWS[btn.dataset.win].el;
+          isShown(w) ? front(w) : showWin(w);
+        } else {
+          pathbar.textContent = btn.dataset.msg;
+        }
+        syncDock();
+      }, 1200);
+    });
+  });
+
+  $("#appleMenu").addEventListener("click", () => {
+    const a = WINDOWS.about.el;
+    isShown(a) ? front(a) : showWin(a);
+    syncDock();
+  });
+  $("#okBtn").addEventListener("click", () => hideWin(WINDOWS.about.el));
+  $("#checkBtn").addEventListener("click", () => {
+    status.textContent = "Checking the stash... Your Mac is up to date. Chill.";
+  });
+  $("#logo").addEventListener("click", () => {
+    status.textContent = "Leaf acknowledged. Please hold.";
+  });
+
+  $$(".item-tile").forEach(t => {
+    t.addEventListener("click", () => {
+      $$(".item-tile").forEach(x => x.classList.remove("sel"));
+      t.classList.add("sel");
+      pathbar.textContent = t.dataset.msg;
+    });
+  });
+  $$(".sidebar .row").forEach(r => {
+    r.addEventListener("click", () => {
+      $$(".sidebar .row").forEach(x => x.classList.remove("sel"));
+      r.classList.add("sel");
+      $("#finderTitle").textContent = r.dataset.title;
+    });
+  });
+
+  /* ---------- Lock screen ---------- */
+  const lock = $("#lock"), pw = $("#pw"), pwRow = $("#pwRow"), lockMsg = $("#lockMsg"), hint = $("#hint");
+  let locked = true, wrongCount = 0;
+
+  function showLock() {
+    locked = true; wrongCount = 0;
+    lock.classList.remove("hide");
+    pw.value = ""; lockMsg.textContent = ""; hint.hidden = true;
+    setTimeout(() => pw.focus(), 50);
+  }
+
+  function unlock() {
+    locked = false;
+    lock.classList.add("hide");
+    pw.value = ""; lockMsg.textContent = "";
+    wrongCount = 0; hint.hidden = true;
+    scheduleCrash();
+  }
+
+  function tryPassword() {
+    if (pw.value === "420") { unlock(); return; }
+    wrongCount++;
+    pw.value = "";
+    pwRow.classList.remove("shake"); void pwRow.offsetWidth; pwRow.classList.add("shake");
+    lockMsg.textContent = wrongCount >= 3
+      ? "Still wrong. The hint is right there, friend."
+      : "Incorrect password. Try again, or ask for a hint.";
+    if (wrongCount >= 3) hint.hidden = false;
+    pw.focus();
+  }
+
+  pw.addEventListener("keydown", e => { if (e.key === "Enter") tryPassword(); });
+  $("#go").addEventListener("click", tryPassword);
+  $("#hintBtn").addEventListener("click", () => { hint.hidden = !hint.hidden; });
+
+  /* ---------- Random kernel panics ---------- */
+  const PANIC_MSGS = [
+    "Kernel panic: Munchies detected in Finder. Restart required to find the snacks.",
+    "Fatal error: the Dock got too mellow and forgot how to dock.",
+    "Segmentation fault (core dumped, probably in the snack drawer).",
+    "Error 420: process has entered a deeply relaxed state. Please wait.",
+    "Uncaught HazeException: Finder lost track of time. (It's always 4:20.)",
+    "Stack overflow in Mail: too many 'should we name it Weed' threads.",
+    "Sativa process ran out of energy. Indica process took over. Please restart.",
+    "The Music app got lost in its own playlist. Rebooting to find the track."
+  ];
+
+  let crashing = false, crashTimer = null;
+
+  function crash() {
+    crashing = true;
+    $$(".window").forEach(w => w.hidden = true);
+    syncDock();
+
+    const panic = $("#panic");
+    panic.textContent = "";
+    panic.style.display = "block";
+
+    const msg = PANIC_MSGS[Math.floor(Math.random() * PANIC_MSGS.length)];
+    const lines = [
+      "*** KERNEL PANIC - not syncing",
+      msg,
+      "",
+      "Stack trace:",
+      "  Finder.munchies()        at 4:20 AM",
+      "  Mail.reply_all()         (no one wants to be on this thread)",
+      "  Music.play('Slow Burn')  (too slow, something broke)",
+      "",
+      "Restarting in 3... please hold the chill button."
+    ];
+
+    let i = 0;
+    const typeNext = () => {
+      if (i < lines.length) {
+        panic.textContent += lines[i] + "\n";
+        i++;
+        setTimeout(typeNext, 380);
+      } else {
+        panic.innerHTML += '<span class="cursor"></span>';
+        setTimeout(() => {
+          panic.style.display = "none";
+          panic.textContent = "";
+          resetWindows();
+          crashing = false;
+          showLock();
+        }, 2200);
+      }
+    };
+    typeNext();
+  }
+
+  function scheduleCrash() {
+    clearTimeout(crashTimer);
+    crashTimer = setTimeout(() => {
+      if (locked || crashing) return;
+      if (Math.random() < 0.5) crash();
+      else scheduleCrash();
+    }, 25000 + Math.random() * 50000);
+  }
+
+  /* ---------- Content: Safari (fictional joke store, sells nothing real) ---------- */
+  const PRODUCTS = [
+    { name: "Leaf-Print Socks", price: 13, color: "#3aa64a" },
+    { name: "Munchie Pillow (shaped like a cookie)", price: 25, color: "#c98b4b" },
+    { name: "Ceiling-Stare Poster", price: 9, color: "#2f8a3a" },
+    { name: "Snooze Hammock", price: 48, color: "#67c25f" },
+    { name: "Plant Sweater (small)", price: 12, color: "#4fbf55" },
+    { name: "Lo-fi Doormat", price: 18, color: "#267a45" }
+  ];
+  let cartCount = 0;
+
+  function renderSafari(msg) {
+    $("#sPage").innerHTML = `
+      <div class="s-hero"><h2>The Sticky Icky Store</h2><p>Totally Legal Goods*</p></div>
+      <div class="s-banner">${msg || "Welcome! Everything here is 100% fictional."}</div>
+      <div class="s-grid">
+        ${PRODUCTS.map((p, i) => `
+          <div class="s-card">
+            <div class="s-thumb">${leafSVG(p.color)}</div>
+            <div><b>${p.name}</b></div>
+            <div>$${p.price}</div>
+            <button data-add="${i}">Add to Cart</button>
+          </div>`).join("")}
+      </div>
+      <div class="s-checkout"><button id="sCheckout">Checkout (${cartCount} items)</button></div>
+      <div class="s-footer">*Nothing on this site is real. Our shipping department is a hamster. Please go outside.</div>`;
+
+    $("#sPage").querySelectorAll("[data-add]").forEach(b => {
+      b.addEventListener("click", () => {
+        cartCount++;
+        $("#sCart").textContent = `Cart (${cartCount})`;
+        renderSafari(`Added to cart. You now have ${cartCount}. Keep going, you're doing great.`);
+      });
+    });
+    $("#sCheckout").addEventListener("click", () => {
+      renderSafari("Checkout is closed. Our payment processor is a squirrel, and he's napping. Your cart has been saved for later.");
+    });
+  }
+
+  /* ---------- Safari tabs ---------- */
+  const TAB_URLS = {
+    store: "https://www.stickyickystore.example/",
+    video: "media/really-funny-video.mp4"
+  };
+  const TAB_TITLES = { store: "The Sticky Icky Store", video: "Really Funny Video" };
+
+  function renderVideo() {
+    $("#sPage").innerHTML = `
+      <div class="v-wrap">
+        <h2 class="v-title">Really Funny Video</h2>
+        <div class="v-player">
+          <video id="vVideo" class="v-video" controls preload="metadata" src="media/really-funny-video.mp4"></video>
+        </div>
+        <p class="v-note">Plays media/really-funny-video.mp4 from this folder. Missing it? <input type="file" id="vFile" accept="video/*"></p>
+      </div>`;
+  }
+
+  function setTab(name) {
+    $$(".s-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+    $("#sUrl").textContent = TAB_URLS[name];
+    $("#safari .titlebar .title").textContent = TAB_TITLES[name];
+    if (name === "store") renderSafari(); else renderVideo();
+  }
+
+  function initTabs() {
+    $$(".s-tab").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    setTab("store");
+  }
+
+  /* ---------- Startup ---------- */
+  Object.values(WINDOWS).forEach(({ el }) => wireWindow(el));
+  resetWindows();
+  renderMail();
+  renderTracks();
+  updateNP();
+  renderPhotos();
+  document.addEventListener("change", e => {
+    if (e.target.id !== "vFile" || !e.target.files[0]) return;
+    $("#vVideo").src = URL.createObjectURL(e.target.files[0]);
+  });
+
+  initTabs();
+  front(WINDOWS.about.el);
+  front(WINDOWS.finder.el);
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") $$(".window.max").forEach(restoreWin);
+  });
+
+  showLock();
+</script>
+
+<script>
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+</script>
+</body>
+</html>
